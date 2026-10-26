@@ -7,7 +7,7 @@ A GeoGuessr-style game for the USF Tampa campus. You see a photo taken somewhere
 ## Planned features
 
 - **Daily challenge:** the same 3 photos for everyone each day, from easy to hard, with a shareable score
-- **Practice mode:** unlimited random rounds
+- **Unlimited mode:** endless random rounds
 - **Play instantly:** no sign-up needed. Sign in with Google to join the leaderboard and keep streaks across devices.
 - **Photo submissions:** players add their own campus spots, checked automatically and reviewed before going live
 
