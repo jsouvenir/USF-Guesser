@@ -5,6 +5,7 @@ from app.models.game import Game
 from app.models.photo import Photo
 from app.models.round import Round
 from app.models.user import User
+
 __all__ = ["Campus"]
 __all__ = ["User"]
 __all__ = ["Photo"]
