@@ -1,0 +1,39 @@
+name: usf-guesser
+
+services:
+  api:
+    image: ghcr.io/jsouvenir/usf-guesser-api:latest
+    restart: unless-stopped                          # NEW: comes back after reboot
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    depends_on:
+      db:
+        condition: service_healthy                   # CHANGED: wait until Postgres is ready
+      redis:
+        condition: service_started
+
+  db:
+    image: postgis/postgis:18-3.6
+    platform: linux/amd64
+    restart: unless-stopped                          
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+  
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:                                     
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:8.10
+    restart: unless-stopped                          
+
+volumes:
+  pgdata:

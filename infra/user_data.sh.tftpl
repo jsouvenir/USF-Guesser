@@ -1,0 +1,46 @@
+#!/bin/bash
+
+set -euxo pipefail
+
+
+# --- 1. Install and start Docker ---
+# TODO: dnf install docker, then systemctl enable --now docker
+dnf install -y docker
+systemctl enable --now docker
+
+# --- 2. Install the Docker Compose plugin ---
+mkdir -p /usr/local/lib/docker/cli-plugins
+
+curl -fsSL \
+  https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64 \
+  -o /usr/local/lib/docker/cli-plugins/docker-compose
+
+chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+
+docker compose version
+
+
+# --- 3. App folder ---
+APP_DIR=/opt/usfguesser
+mkdir -p "$APP_DIR"
+cd "$APP_DIR"
+
+# --- 4. Write .env with a generated password ---
+set +x
+DB_PASSWORD=$(openssl rand -hex 16)
+
+cat > .env <<EOF
+POSTGRES_USER=usfguesser
+POSTGRES_DB=usfguesser
+POSTGRES_PASSWORD=$DB_PASSWORD
+EOF
+
+chmod 600 .env
+set -x
+# --- 5. Write the compose file (inserted by Terraform) ---
+cat > docker-compose.yml <<'EOF'
+${compose_file}
+EOF
+
+# --- 6. Start everything ---
+docker compose up -d

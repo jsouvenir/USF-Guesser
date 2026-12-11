@@ -59,6 +59,14 @@ cover/
 *.mo
 *.pot
 
+# Terraform
+.terraform/
+*.tfstate*
+*.tfvars
+*.tfplan
+crash.log
+crash.*.log
+
 # Django stuff:
 *.log
 local_settings.py
@@ -221,3 +229,4 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+*.pem
