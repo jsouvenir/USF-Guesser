@@ -22,6 +22,14 @@ This doc is the shared source of truth for the project. If you use an AI assista
 - **Daily challenge:** the same 3 photos for everyone each day. Round 1 is easy, round 2 medium, round 3 hard. One attempt per player per day, with a shareable result (Wordle-style).
 - **Unlimited:** endless random rounds. Doesn't count toward the leaderboard.
 
+### Photo pools: daily first, then unlimited
+Daily photos must be unseen, or players could learn the answer in unlimited mode first.
+- **Daily pool:** approved photos with `unlimited_eligible = false` that have never been in a daily. New photos, including approved submissions, start here.
+- **Unlimited pool:** approved photos with `unlimited_eligible = true`. A photo joins after its daily date has passed (the nightly job sets the flag).
+- **At launch:** the import script puts about half of the starter photos straight into the unlimited pool, so unlimited isn't empty on day one.
+- **Never in unlimited:** today's daily photos, or any photo already scheduled for an upcoming daily.
+- **Supply:** dailies use 3 fresh photos a day, about 90 a month. If fresh photos for any difficulty run low, the daily falls back to the least recently used daily photo older than 60 days, and the admin page warns when fewer than 14 days of fresh photos remain.
+
 ### Core loop
 1. A photo is shown, with a campus map below it.
 2. The player drops a pin and submits.
@@ -102,38 +110,33 @@ The same containers run locally (Docker Compose), in CI, and in production.
 
 ## 5. Data model
 
-All locations use PostGIS `geography(Point, 4326)` (longitude/latitude), with GiST indexes. Distances use `ST_Distance` on geography, which returns meters.
+Built as SQLAlchemy models in `backend/app/models/` (one file per table) with Alembic migrations in `backend/alembic/versions/`. All locations are PostGIS `geography` in SRID 4326 (longitude/latitude) with GiST indexes; `ST_Distance` on geography returns meters. Enums are Postgres enum types.
 
-**campuses**
-- `id`, `slug`, `name`, `boundary` (geography polygon), `created_at`
-- Only USF Tampa in v1, but `campus_id` is on everything so multiple campuses are easy later.
+| Table | One row is | Columns |
+|---|---|---|
+| `campuses` | A campus | `id`, `slug` (unique), `name` (unique), `boundary` (polygon), `created_at` |
+| `users` | A signed-in player | `id`, `google_sub` (unique), `email` (unique), `display_name`, `is_admin` (default false), `created_at` |
+| `photos` | A photo and its true location | `id`, `campus_id`, `s3_key`, `location` (point), `difficulty` (`easy` / `medium` / `hard`, null until approved), `status` (`pending` / `approved` / `rejected`, default pending), `source` (`admin` / `submission`), `unlimited_eligible` (default false), `submitted_by`, `exif_location` (point, nullable), `flags` (JSONB, default `{}`), `reject_reason`, `created_at`, `reviewed_at`, `reviewed_by` |
+| `daily_challenges` | One day's challenge for a campus | `id`, `campus_id`, `date`, `created_at` |
+| `daily_challenge_photos` | One round of a daily challenge | `daily_challenge_id`, `round_number`, `photo_id` (primary key: challenge + round) |
+| `games` | One play-through | `id`, `campus_id`, `mode` (`daily` / `unlimited`), `daily_challenge_id` (nullable), `user_id` (nullable), `guest_id` (UUID, nullable), `total_score` (default 0), `started_at`, `completed_at` (null until finished) |
+| `rounds` | One round of a game | `id`, `game_id`, `round_number`, `photo_id`, `started_at`, `guess_location` (point), `distance_m`, `score`, `guessed_at` (the last four are null until the guess) |
 
-**users**
-- `id`, `google_sub` (unique), `email`, `display_name`, `is_admin`, `created_at`
+**Rules the database enforces**
+- `photos`: an approved photo must have a difficulty.
+- `daily_challenges`: one challenge per campus per date.
+- `daily_challenge_photos`: round 1 to 3; a photo appears at most once per challenge.
+- `games`: every game has a `user_id` or a `guest_id`; daily games have a challenge and unlimited games don't; one daily game per player per challenge (separately for users and guests).
+- `rounds`: one row per round number per game; round numbers start at 1; score is 0 to 5,000; the guess fields are set together or not at all.
 
-**photos**
-- `id`, `campus_id`, `s3_key`, `location` (point, the true spot)
-- `difficulty`: `easy` / `medium` / `hard` (null until approved)
-- `status`: `pending` / `approved` / `rejected`
-- `source`: `admin` / `submission`
-- `submitted_by` (user, nullable), `exif_location` (point, nullable), `flags` (jsonb), `reject_reason`
-- `created_at`, `reviewed_at`, `reviewed_by`
+**Rounds are created when they start, not when guessed.** The server picks the round's photo (from the daily challenge, or at random from the unlimited pool) and saves it before sending the photo. The guess request then carries only a location, so a client can't choose which photo it answers. Every guess stays logged, which enables automatic difficulty calibration later.
 
-**daily_challenges**
-- `id`, `campus_id`, `date` (unique per campus)
+**Indexes** beyond primary keys and unique constraints: `photos.campus_id`, `photos.status`, `photos.submitted_by`, `daily_challenge_photos.photo_id`, `games.campus_id`, `games.user_id`, `games.guest_id`, `rounds.photo_id`.
 
-**daily_challenge_photos**
-- `daily_challenge_id`, `round_number` (1–3), `photo_id`
-
-**games**
-- `id`, `campus_id`, `mode` (`daily` / `unlimited`), `daily_challenge_id` (nullable)
-- `user_id` (nullable), `guest_id` (nullable). At least one is required.
-- `total_score`, `started_at`, `completed_at`
-- Unique: one daily game per `(daily_challenge_id, user_id)` and per `(daily_challenge_id, guest_id)`
-
-**guesses**
-- `id`, `game_id`, `photo_id`, `round_number`, `guess_location` (point), `distance_m`, `score`, `created_at`
-- Log every guess. That data enables automatic difficulty calibration later.
+**Migration notes**
+- `alembic/env.py` reads the URL from app settings, and its `include_object` skips tables with no model, so autogenerate ignores the PostGIS `tiger` and `topology` tables the image installs.
+- Autogenerate creates enum types implicitly but doesn't drop them: add `sa.Enum(name=...).drop(op.get_bind(), checkfirst=True)` to `downgrade()` for each new enum.
+- Read every generated migration, and test `upgrade head`, `downgrade -1`, `upgrade head` before committing.
 
 ---
 
@@ -148,7 +151,7 @@ All routes are under `/api`, return JSON, and use lowercase, plural, hyphenated 
 | GET | `/api/health` | API and database status |
 | POST | `/api/games` | Start a game. Body: `{ "mode": "daily" \| "unlimited" }`. Returns the game ID and the first round's photo URL. Resumes today's daily if one already exists. |
 | GET | `/api/games/{game_id}` | Current game state |
-| POST | `/api/games/{game_id}/guesses` | Submit a guess: `{ "round_number", "lat", "lng" }`. Returns distance, score, true location, and the next photo. |
+| POST | `/api/games/{game_id}/guesses` | Submit a guess for the current round: `{ "lat", "lng" }`. The server already knows the round's photo. Returns distance, score, true location, and the next photo. |
 | GET | `/api/leaderboard/daily?date=` | Daily leaderboard (signed-in players only), plus the current player's would-be rank |
 | GET | `/api/auth/google/login` | Start Google sign-in |
 | GET | `/api/auth/google/callback` | Finish sign-in, create a session, claim guest games |
@@ -179,7 +182,8 @@ The daily challenge resets at **midnight America/New_York**.
 9. Save the flags. **Missing GPS is a flag for manual review, not a rejection.**
 
 **pick_daily_challenge** (nightly, before midnight ET)
-- Pick one approved photo per difficulty that hasn't been used in the last N days.
+- Pick tomorrow's challenge: one photo per difficulty from the daily pool. Fall back to the least recently used daily photo older than 60 days if a difficulty runs out.
+- Set `unlimited_eligible = true` on yesterday's daily photos, moving them into the unlimited pool.
 
 **backup_db** (nightly)
 - `pg_dump` to S3.
@@ -237,14 +241,16 @@ The daily challenge resets at **midnight America/New_York**.
 - S3 and CloudFront for the frontend and photos
 - Cloudflare DNS for both domains. Records pointing at CloudFront are **DNS only** (gray cloud), never proxied, to avoid two CDNs.
 - ACM certificate in us-east-1 for CloudFront, validated with a DNS record added in Cloudflare
-- Nightly database backups to S3
+- Nightly database backups to S3, plus scheduled EBS snapshots of the instance's disk
 - CloudWatch logs and Sentry
 
 **CI** (GitHub Actions, on every push and pull request, with no `paths` filters so required checks always report)
 - `backend.yml`: `ruff check`, `ruff format --check`, `mypy`, `pytest`
 - `frontend.yml`: `npm ci`, `npm run lint`, `npm run build`
 
-**CD** (added in phase 4, on merge to main)
+**Class deployment (exists now).** `infra/` and `.github/workflows/deploy.yml` were built for the CIS4930 DevOps course on the AWS Learner Lab: Terraform creates one EC2 instance, the image comes from GHCR, and each run deploys, smoke tests, then destroys. Setup is in `infra/README.md`. It is not the launch deploy model; the gaps are tracked in the USF-Guesser Infrastructure Design Doc.
+
+**CD for launch** (phase 4, on merge to main)
 - Build images, push them to ECR, then deploy through SSM: run `alembic upgrade head`, then `docker compose pull && docker compose up -d`.
 - Frontend: build, sync to S3, invalidate the CloudFront cache.
 
@@ -266,19 +272,21 @@ USF-Guesser/
 ├── docker-compose.yaml
 ├── .github/workflows/
 │   ├── backend.yml
-│   └── frontend.yml
+│   ├── frontend.yml
+│   └── deploy.yml     # class deploy: build, apply, smoke test, destroy
 ├── backend/
 │   ├── pyproject.toml
 │   ├── uv.lock
 │   ├── Dockerfile
-│   ├── alembic/
+│   ├── alembic.ini
+│   ├── alembic/           # env.py and versions/ (migrations)
 │   ├── app/
 │   │   ├── main.py        # creates the app and includes routers
 │   │   ├── config.py      # settings from environment variables
 │   │   ├── db.py          # engine and sessions
 │   │   ├── routers/       # thin HTTP endpoints
 │   │   ├── services/      # game logic: scoring, photo selection
-│   │   ├── models/        # SQLAlchemy tables
+│   │   ├── models/        # SQLAlchemy models, one file per table
 │   │   ├── schemas/       # Pydantic request/response shapes
 │   │   └── worker/        # background jobs
 │   └── tests/
@@ -289,7 +297,7 @@ USF-Guesser/
 │       ├── components/
 │       ├── pages/
 │       └── types/
-└── infra/                 # Terraform (phase 4)
+└── infra/                 # Terraform, prod compose file, test.sh
 ```
 
 ---
@@ -380,7 +388,7 @@ Tags: **[BE]** backend, **[FE]** frontend, **[INFRA]** infrastructure, **[CONTEN
 - [x] [BE] Backend Dockerfile
 - [x] [INFRA] `docker-compose.yaml` with API, PostGIS database, and Redis
 - [x] [BE] Settings with pydantic-settings and a database session; `/api/health` checks the database
-- [ ] [BE] Alembic setup and first migration (all tables in section 5)
+- [x] [BE] Alembic setup and migrations for all tables in section 5
 - [ ] [BE] Seed script: USF Tampa campus with its boundary polygon
 - [ ] [BE] PostGIS distance query with a database-backed test; PostGIS service container in CI
 - [ ] [CONTENT] Take 100–200 campus photos with locations, tagged easy, medium, or hard
@@ -390,10 +398,10 @@ Tags: **[BE]** backend, **[FE]** frontend, **[INFRA]** infrastructure, **[CONTEN
 ### Phase 1: Core game (winter break, weeks 1–2)
 - [ ] [BE] Scoring function with unit tests (perfect, close, far, and cutoff cases)
 - [ ] [BE] Storage interface: local disk in development, S3 in production
-- [ ] [BE] Photo import script: local photo folder to storage plus database rows
+- [ ] [BE] Photo import script: local photo folder to storage plus database rows; can mark photos for the unlimited pool (starter split)
 - [ ] [BE] Guest ID cookie middleware
-- [ ] [BE] Daily challenge model and selection logic
-- [ ] [BE] Game and guess endpoints, keeping true locations hidden until each guess
+- [ ] [BE] Daily challenge selection logic (daily pool rules, including the 60-day fallback)
+- [ ] [BE] Game and guess endpoints: create each round when it starts, keep true locations hidden until each guess
 - [ ] [FE] `GuessMap` component: campus map with click-to-place pin
 - [ ] [FE] `PhotoViewer` component
 - [ ] [FE] Play page connected to the API
@@ -401,7 +409,7 @@ Tags: **[BE]** backend, **[FE]** frontend, **[INFRA]** infrastructure, **[CONTEN
 - [ ] [FE] `FinalResult` with share text
 - [ ] [FE] Mobile layout, plus the first-visit hint
 - [ ] [FE] Site footer with non-affiliation disclaimer
-- [ ] [BE] Unlimited mode
+- [ ] [BE] Unlimited mode (serves only the unlimited pool)
 
 ### Phase 2: Accounts and leaderboard (weeks 2–3)
 - [ ] [BE] Google sign-in with Authlib, the users table, and session cookies
@@ -427,7 +435,7 @@ Tags: **[BE]** backend, **[FE]** frontend, **[INFRA]** infrastructure, **[CONTEN
 - [ ] [INFRA] Terraform: state bucket, photo and frontend buckets, CloudFront, EC2, security groups, IAM roles, ACM
 - [ ] [INFRA] Production Docker Compose file and secrets
 - [ ] [INFRA] CD workflow with OIDC
-- [ ] [INFRA] Nightly database backups to S3
+- [ ] [INFRA] Nightly database backups to S3 and scheduled EBS snapshots
 - [ ] [INFRA] Sentry and CloudWatch logs
 - [ ] [INFRA] Domain and HTTPS: Cloudflare DNS records (DNS only) to CloudFront, ACM validation record
 - [ ] [INFRA] Redirect usfguesser.com to usfguessr.com (proxied placeholder records plus a 301 Redirect Rule)
