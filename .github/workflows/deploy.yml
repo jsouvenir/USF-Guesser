@@ -1,0 +1,60 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    paths: ["infra/**", ".github/workflows/deploy.yml"]
+  workflow_dispatch:
+
+concurrency: deploy
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+      AWS_REGION: us-east-1
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push API image
+        working-directory: backend        
+        run: |
+          docker build -t ghcr.io/jsouvenir/usf-guesser-api:latest .
+          docker push ghcr.io/jsouvenir/usf-guesser-api:latest
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false       
+
+      - name: Terraform init and validate
+        working-directory: infra
+        run: |
+          terraform init
+          terraform validate
+
+      - name: Terraform apply
+        working-directory: infra
+        run: terraform apply -auto-approve
+
+      - name: Smoke test
+        working-directory: infra
+        run: bash test.sh
+
+      - name: Terraform destroy
+        if: always()                      # clean up even if the test fails
+        working-directory: infra
+        run: terraform destroy -auto-approve
