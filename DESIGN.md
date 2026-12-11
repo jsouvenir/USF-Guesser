@@ -20,7 +20,7 @@ This doc is the shared source of truth for the project. If you use an AI assista
 
 ### Game modes
 - **Daily challenge:** the same 3 photos for everyone each day. Round 1 is easy, round 2 medium, round 3 hard. One attempt per player per day, with a shareable result (Wordle-style).
-- **Practice:** unlimited random rounds. Doesn't count toward the leaderboard.
+- **Unlimited:** endless random rounds. Doesn't count toward the leaderboard.
 
 ### Core loop
 1. A photo is shown, with a campus map below it.
@@ -126,7 +126,7 @@ All locations use PostGIS `geography(Point, 4326)` (longitude/latitude), with Gi
 - `daily_challenge_id`, `round_number` (1–3), `photo_id`
 
 **games**
-- `id`, `campus_id`, `mode` (`daily` / `practice`), `daily_challenge_id` (nullable)
+- `id`, `campus_id`, `mode` (`daily` / `unlimited`), `daily_challenge_id` (nullable)
 - `user_id` (nullable), `guest_id` (nullable). At least one is required.
 - `total_score`, `started_at`, `completed_at`
 - Unique: one daily game per `(daily_challenge_id, user_id)` and per `(daily_challenge_id, guest_id)`
@@ -146,7 +146,7 @@ All routes are under `/api`, return JSON, and use lowercase, plural, hyphenated 
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/health` | API and database status |
-| POST | `/api/games` | Start a game. Body: `{ "mode": "daily" \| "practice" }`. Returns the game ID and the first round's photo URL. Resumes today's daily if one already exists. |
+| POST | `/api/games` | Start a game. Body: `{ "mode": "daily" \| "unlimited" }`. Returns the game ID and the first round's photo URL. Resumes today's daily if one already exists. |
 | GET | `/api/games/{game_id}` | Current game state |
 | POST | `/api/games/{game_id}/guesses` | Submit a guess: `{ "round_number", "lat", "lng" }`. Returns distance, score, true location, and the next photo. |
 | GET | `/api/leaderboard/daily?date=` | Daily leaderboard (signed-in players only), plus the current player's would-be rank |
@@ -190,7 +190,7 @@ The daily challenge resets at **midnight America/New_York**.
 
 ### Routes
 - `/`: today's daily challenge, playable immediately
-- `/practice`
+- `/unlimited`
 - `/leaderboard`
 - `/submit`: shows a sign-in prompt inline if signed out
 - `/admin`: admins only
@@ -401,7 +401,7 @@ Tags: **[BE]** backend, **[FE]** frontend, **[INFRA]** infrastructure, **[CONTEN
 - [ ] [FE] `FinalResult` with share text
 - [ ] [FE] Mobile layout, plus the first-visit hint
 - [ ] [FE] Site footer with non-affiliation disclaimer
-- [ ] [BE] Practice mode
+- [ ] [BE] Unlimited mode
 
 ### Phase 2: Accounts and leaderboard (weeks 2–3)
 - [ ] [BE] Google sign-in with Authlib, the users table, and session cookies
