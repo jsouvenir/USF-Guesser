@@ -22,7 +22,7 @@ A GeoGuessr-style game for the USF Tampa campus. You see a photo taken somewhere
 - [x] FastAPI backend with a database-backed health check
 - [x] Docker Compose stack: API, Postgres with PostGIS, Redis
 - [x] CI on every pull request: linting, strict type checking, tests
-- [ ] Database schema and migrations
+- [x] Database schema and migrations (7 tables, PostGIS, Alembic)
 - [ ] Core game: photos, guessing, scoring
 - [ ] Accounts and leaderboard
 - [ ] Photo submissions
