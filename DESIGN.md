@@ -384,12 +384,12 @@ Tags: **[BE]** backend, **[FE]** frontend, **[INFRA]** infrastructure, **[CONTEN
 - [x] [INFRA] Remove `paths` filters from both workflows; make both checks required in the ruleset
 - [x] [BE] Swap `httpx` for `httpx2` in dev dependencies
 - [x] [BE] mypy strict mode; type-check `tests/` in CI
-- [ ] [FE] Install Tailwind, React Router, and react-leaflet
+- [x] [FE] Install Tailwind, React Router, and react-leaflet
 - [x] [BE] Backend Dockerfile
 - [x] [INFRA] `docker-compose.yaml` with API, PostGIS database, and Redis
 - [x] [BE] Settings with pydantic-settings and a database session; `/api/health` checks the database
 - [x] [BE] Alembic setup and migrations for all tables in section 5
-- [ ] [BE] Seed script: USF Tampa campus with its boundary polygon
+- [x] [BE] Seed script: USF Tampa campus with its boundary polygon
 - [ ] [BE] PostGIS distance query with a database-backed test; PostGIS service container in CI
 - [ ] [CONTENT] Take 100–200 campus photos with locations, tagged easy, medium, or hard
 - [ ] [FE] Choose a map tile provider and get an API key
