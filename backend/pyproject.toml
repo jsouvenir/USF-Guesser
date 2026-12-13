@@ -10,6 +10,7 @@ dependencies = [
     "geoalchemy2>=0.20.0",
     "psycopg[binary]>=3.3.6",
     "pydantic-settings>=2.16.1",
+    "shapely>=2.2.0",
     "sqlalchemy>=2.1.5",
     "uvicorn>=0.54.0",
 ]
@@ -23,6 +24,7 @@ dev = [
     "pre-commit>=4.7.0",
     "pytest>=9.1.1",
     "ruff>=0.17.1",
+    "types-shapely>=2.2.0.20261204",
 ]
 
 [tool.pytest.ini_options]
@@ -32,6 +34,7 @@ pythonpath = ["."]
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.mypy]
+files = ["app", "tests"]
 strict = true
 plugins = [
     "pydantic.mypy"
