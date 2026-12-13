@@ -49,6 +49,15 @@ curl localhost:8000/api/health
 ```
 You should get `{"status":"ok"}`, which means the API reached the database. Interactive API docs are at `localhost:8000/docs`.
 
+**5. Create the tables and seed the campus.** With the containers running, from `backend/`:
+```
+set -a; source ../.env; set +a
+export DATABASE_URL="postgresql+psycopg://$POSTGRES_USER:$POSTGRES_PASSWORD@localhost:5432/$POSTGRES_DB"
+uv run alembic upgrade head
+uv run python -m app.seed
+```
+The first line loads your `.env` into this terminal. The second points at `localhost`, because you're running from your Mac, not inside a container. The seed adds the USF Tampa campus and is safe to run again; rerun it after changing `app/seed/usf_tampa.geojson`.
+
 ## Everyday commands
 
 From the repo root:
@@ -60,7 +69,25 @@ From the repo root:
 | `docker compose logs -f` | Follow logs from background containers |
 | `docker compose down` | Stop and remove the containers. Data is kept. |
 | `docker compose down -v` | Also **delete the database**, for a clean reset |
-| `docker compose exec db psql -U <user> -d <db>` | Open a SQL shell, using your `.env` values (`\dt` lists tables, `\q` quits) |
+| `docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'` | Open a SQL shell. The container already has your `.env` values. |
+
+### Database shell shortcut
+
+Add this alias to `~/.zshrc` (your home folder, not the repo), then run `source ~/.zshrc`:
+```
+alias dbsh='docker compose exec db sh -c '\''psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'\'''
+```
+Now `dbsh` from the repo root opens psql. Useful commands inside it:
+
+| Command | What it does |
+|---|---|
+| `\dt public.*` | List our tables (plain `\dt` also shows PostGIS's `tiger` and `topology` tables) |
+| `\d photos` | Show a table's columns, indexes, and constraints |
+| `\x` | Toggle vertical output for wide rows |
+| `SELECT ST_AsText(boundary) FROM campuses;` | Show a geometry as readable text (WKT) |
+| `\q` | Quit (or Ctrl+D) |
+
+For a GUI, DBeaver (free) connects with host `localhost`, port `5432`, and your `.env` values, and can draw PostGIS geometries on a map.
 
 ## Backend checks (before every push)
 
@@ -82,8 +109,10 @@ From `frontend/`:
 ```
 npm install
 npm run dev        # http://localhost:5173
+npm run format     # Prettier rewrites files to match the style
 npm run lint && npm run build
 ```
+CI runs `npm run format:check`, lint, and build on every pull request. Turning on format-on-save with the Prettier extension keeps you from forgetting.
 
 ## How we work
 
@@ -109,4 +138,5 @@ Direct pushes to `main` are blocked. If you use an AI assistant, give it [DESIGN
 - **`port is already allocated` on 5432:** a local Postgres is running on your machine. Stop it, or change the db mapping to `"5433:5432"`.
 - **`no matching manifest for linux/arm64`:** the PostGIS image is amd64-only. The compose file already sets `platform: linux/amd64`; make sure you pulled the latest main.
 - **`database_url Field required`:** `DATABASE_URL` isn't set. In Docker it comes from `.env` through Compose. To run uvicorn outside Docker, set it yourself with `localhost` as the host instead of `db`.
+- **Imports suddenly missing after switching branches:** run `npm install` (or `uv sync` for the backend). `node_modules` and `.venv` aren't tracked by git, so they keep the previous branch's packages.
 - **Changed your `.env` password but can't connect:** Postgres only reads those values the first time the volume is created. Run `docker compose down -v` to reset (this deletes local data).
