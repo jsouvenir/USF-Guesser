@@ -14,7 +14,7 @@ A GeoGuessr-style game for the USF Tampa campus. You see a photo taken somewhere
 ## Tech stack
 
 - **Backend:** Python, FastAPI, SQLAlchemy, Alembic, PostgreSQL + PostGIS (GeoAlchemy2, Shapely)
-- **Frontend:** React, TypeScript, Vite, React Router, Tailwind CSS, Leaflet
+- **Frontend:** React, TypeScript, Vite, React Router, Tailwind CSS, Leaflet with CARTO Voyager map tiles
 - **Infrastructure:** Docker, GitHub Actions, AWS (EC2, S3, CloudFront), Terraform
 
 ## Progress
@@ -24,7 +24,9 @@ A GeoGuessr-style game for the USF Tampa campus. You see a photo taken somewhere
 - [x] CI on every pull request: backend linting, formatting, strict type checking, and tests; frontend formatting, linting, and build
 - [x] Database schema and migrations (7 tables, PostGIS, Alembic)
 - [x] Seed script for the USF Tampa campus boundary (safe to rerun)
+- [x] PostGIS distance query, tested against a real database in CI
 - [x] Frontend scaffold: routing with placeholder pages, Tailwind, Prettier
+- [x] Campus map rendering with CARTO tiles
 - [x] Terraform and a GitHub Actions deploy workflow, built for a course assignment on AWS Learner Lab ([infra/README.md](infra/README.md))
 - [ ] Core game: photos, guessing, scoring
 - [ ] Accounts and leaderboard
@@ -46,6 +48,14 @@ Then create the tables and seed the campus from `backend/` (see step 5 in [CONTR
 ```bash
 uv run alembic upgrade head
 uv run python -m app.seed
+```
+
+For the frontend, get a free [CARTO basemaps key](https://carto.com/basemaps/apikey/) restricted to `localhost`, then from `frontend/`:
+
+```bash
+cp .env.example .env.local    # paste your key into VITE_CARTO_KEY
+npm install
+npm run dev                   # http://localhost:5173
 ```
 
 ## Docs

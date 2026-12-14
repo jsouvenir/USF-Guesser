@@ -117,6 +117,12 @@ In CI, a PostGIS service container runs alongside the job, `alembic upgrade head
 
 ## Frontend
 
+**First time:** the map needs a CARTO basemaps key. Request a free one at [carto.com/basemaps/apikey](https://carto.com/basemaps/apikey/), restricted to `localhost` (CARTO requires localhost on its own key, separate from production). Then:
+```
+cp .env.example .env.local    # paste your key into VITE_CARTO_KEY
+```
+`.env.local` is ignored by git. Vite reads it only at startup, so restart `npm run dev` after editing it.
+
 From `frontend/`:
 ```
 npm install
