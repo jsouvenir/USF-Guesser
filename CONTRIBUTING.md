@@ -101,7 +101,19 @@ uv run pytest
 ```
 CI runs the same checks (without auto-fixing) on every pull request, and merging is blocked until they pass.
 
-Tests don't need Docker: `tests/conftest.py` sets a placeholder `DATABASE_URL`, and tests swap the database for fakes using FastAPI's dependency overrides.
+### Two kinds of tests
+
+- **Unit tests** don't need Docker. `tests/conftest.py` sets a placeholder `DATABASE_URL`, and tests swap the database for fakes using FastAPI's dependency overrides.
+- **Database tests** (like `tests/test_geo.py`) run real PostGIS queries. They use the `db_session` fixture, which **skips the test unless `TEST_DATABASE_URL` is set**. If `pytest` reports skipped tests, that's why; `uv run pytest -rs` prints the reason.
+
+To run the database tests, start the db container, then from `backend/`:
+```
+set -a; source ../.env; set +a
+export TEST_DATABASE_URL="postgresql+psycopg://$POSTGRES_USER:$POSTGRES_PASSWORD@localhost:5432/$POSTGRES_DB"
+uv run pytest -v
+```
+
+In CI, a PostGIS service container runs alongside the job, `alembic upgrade head` applies every migration to it, and then all tests run with nothing skipped.
 
 ## Frontend
 
