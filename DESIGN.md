@@ -392,7 +392,7 @@ Tags: **[BE]** backend, **[FE]** frontend, **[INFRA]** infrastructure, **[CONTEN
 - [x] [BE] Seed script: USF Tampa campus with its boundary polygon
 - [ ] [BE] PostGIS distance query with a database-backed test; PostGIS service container in CI
 - [ ] [CONTENT] Take 100–200 campus photos with locations, tagged easy, medium, or hard
-- [ ] [FE] Choose a map tile provider and get an API key
+- [x] [FE] Choose a map tile provider and get an API key
 - [x] [CONTENT] Pick the final name and buy domains (usfguessr.com, usfguesser.com)
 
 ### Phase 1: Core game (winter break, weeks 1–2)
@@ -469,7 +469,17 @@ Not assigned yet. Areas to split:
 
 Jordan owns infrastructure, reviews all pull requests, and covers any area left unassigned.
 
-## 17. Open decisions
-- Map tile provider
+## 17. Decisions
+
+**Map tiles: CARTO basemaps, Voyager style (decided Dec 2026)**
+- Raster tiles in Leaflet: `https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=...`. `{r}` serves `@2x` tiles on high-density screens.
+- Why: free up to 5 million tile requests a month with no account, commercial use allowed on the free key, and raster tiles that work with react-leaflet.
+- Rejected: MapTiler and Stadia Maps free tiers are non-commercial only, and MapTiler's free tier stops serving when its monthly quota runs out.
+- Keys: CARTO requires `localhost` on its own key. The dev key is restricted to `localhost` and lives in `frontend/.env.local` (documented in `frontend/.env.example`). The prod key is restricted to `usfguessr.com` and `www.usfguessr.com`.
+- **Phase 4:** Vite bakes `VITE_` variables into the bundle at build time, so the deploy workflow needs the prod key as a GitHub Actions secret passed as `VITE_CARTO_KEY` to `npm run build`.
+- Attribution must show OpenStreetMap contributors and CARTO.
+- Later: try `voyager_labels_under` once `GuessMap` has pins; `_nolabels` styles could be a harder difficulty. Vector tiles with MapLibre are the option if we want full style control.
+
+### Still open
 - Scoring curve constants (after playtesting)
 - How many photos to launch with
