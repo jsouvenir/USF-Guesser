@@ -49,7 +49,7 @@ TASKS: list[tuple[int, str, str, str, list[str], bool]] = [
     ], True),
     (0, "frontend", "Install Tailwind, React Router, and react-leaflet", "4, 8", [
         "Tailwind is configured and visibly styles a test element",
-        "React Router has placeholder pages for `/`, `/practice`, `/leaderboard`, `/submit`, `/admin`",
+        "React Router has placeholder pages for `/`, `/unlimited`, `/leaderboard`, `/submit`, `/admin`",
         "`leaflet` and `react-leaflet` are installed and Leaflet's CSS is imported",
         "`npm run lint` and `npm run build` pass",
     ], True),
@@ -113,29 +113,35 @@ TASKS: list[tuple[int, str, str, str, list[str], bool]] = [
         "Local-disk version works in Docker Compose",
         "S3 version is selected by a setting",
     ], True),
-    (1, "backend", "Photo import script", "5, 7", [
+    (1, "backend", "Photo import script", "2, 5, 7", [
         "Reads a photo folder plus the CSV from the photo-taking task",
         "Strips metadata and resizes before storing",
         "Inserts approved photos with location and difficulty; skips ones already imported",
+        "Can mark photos `unlimited_eligible` so about half the starter photos go straight to the unlimited pool",
     ], True),
     (1, "backend", "Guest ID cookie middleware", "2, 9", [
         "New visitors get a random `guest_id` cookie (httpOnly, SameSite=Lax, Secure in production)",
         "Returning visitors keep the same ID",
         "Routes can read the current guest through a dependency, with tests",
     ], True),
-    (1, "backend", "Daily challenge model and selection logic", "2, 5, 6", [
-        "Picks one approved easy, medium, and hard photo not used in the last N days",
+    (1, "backend", "Daily challenge selection logic", "2, 5, 7", [
+        "Picks one easy, medium, and hard photo from the daily pool: approved, `unlimited_eligible = false`, never used in a daily",
+        "If a difficulty has no fresh photos, falls back to the least recently used daily photo older than 60 days",
+        "Marks the previous day's daily photos `unlimited_eligible = true`",
         "Dates are in America/New_York; one challenge per campus per date",
-        "Clear error when there aren't enough approved photos, with tests",
+        "Clear error when no photo can be found for a difficulty, with database tests",
     ], True),
     (1, "backend", "Game and guess endpoints", "6", [
         "`POST /api/games`, `GET /api/games/{id}`, and `POST /api/games/{id}/guesses` match section 6",
+        "Each round's row is created when the round starts, with its photo chosen by the server",
+        "The guess body is just `{ lat, lng }`; the server scores the current round",
         "A test proves no response reveals a photo's location before its guess",
         "Rounds must be guessed in order, once each",
         "One daily game per player per day; starting again resumes it",
     ], True),
-    (1, "frontend", "GuessMap component", "8", [
-        "Map is centered on USF Tampa and limited to the campus area",
+    (1, "frontend", "GuessMap component", "8, 17", [
+        "Uses the CARTO Voyager tiles chosen in section 17, replacing the test map on the play page",
+        "Map is centered on USF Tampa and limited to the campus boundary",
         "Tap or click places one pin; tapping again moves it",
         "The selected lat/lng is passed to the parent; works with touch",
     ], True),
@@ -162,10 +168,15 @@ TASKS: list[tuple[int, str, str, str, list[str], bool]] = [
         "Usable at 375 px wide",
         "One-line hint shows until the first guess, never a popup",
     ], True),
-    (1, "backend", "Practice mode", "2, 6", [
-        "`mode: practice` serves random approved photos without repeats in a session",
-        "Practice games never count toward the leaderboard",
-        "`/practice` page reuses the game components",
+    (1, "frontend", "Site footer with non-affiliation disclaimer", "1, 8", [
+        "Footer on every page says the site is not affiliated with the University of South Florida",
+        "Links to the GitHub repo",
+    ], True),
+    (1, "backend", "Unlimited mode", "2, 6", [
+        "`mode: unlimited` serves random photos from the unlimited pool only (`unlimited_eligible = true`)",
+        "Never serves today's daily photos or any photo scheduled for an upcoming daily",
+        "No repeats within a game; unlimited games never count toward the leaderboard",
+        "`/unlimited` page reuses the game components",
     ], True),
     # ---------------- Phase 2 ----------------
     (2, "backend", "Google sign-in with Authlib and session cookies", "2, 6, 9", [
